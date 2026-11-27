@@ -14,13 +14,14 @@ import pytest
 from scripts import release_acceptance
 
 
-def test_isolated_install_acceptance(tmp_path):
+def test_isolated_install_acceptance(tmp_path, monkeypatch):
+    monkeypatch.delenv("JVC_RELEASE_FORBIDDEN_TERMS", raising=False)
     repo_root = Path(__file__).resolve().parents[2]
     script = repo_root / "scripts" / "release_acceptance.py"
     assert script.is_file()
     keep = tmp_path / "accept-work"
     proc = subprocess.run(
-        [sys.executable, str(script), "--keep", str(keep)],
+        [sys.executable, str(script), "--no-private-terms", "--keep", str(keep)],
         cwd=str(repo_root),
         capture_output=True,
         text=True,
@@ -38,3 +39,24 @@ def test_archive_audit_rejects_configured_private_term(monkeypatch, archive):
         release_acceptance.audit_member_content("README.md", b"EXAMPLE-confidential.fixture", archive)
     with pytest.raises(SystemExit, match="forbidden term"):
         release_acceptance.audit_member_name("example-confidential.fixture.txt", archive)
+
+
+@pytest.mark.parametrize("private_terms", [None, "", " ,   , "])
+def test_release_requires_private_terms(monkeypatch, capsys, private_terms):
+    if private_terms is None:
+        monkeypatch.delenv("JVC_RELEASE_FORBIDDEN_TERMS", raising=False)
+    else:
+        monkeypatch.setenv("JVC_RELEASE_FORBIDDEN_TERMS", private_terms)
+    monkeypatch.setattr(sys, "argv", ["release_acceptance.py"])
+
+    def reject_workspace_creation(*args, **kwargs):
+        pytest.fail("the harness must refuse to create a workspace without private terms")
+
+    monkeypatch.setattr(release_acceptance.tempfile, "mkdtemp", reject_workspace_creation)
+    with pytest.raises(SystemExit) as failure:
+        release_acceptance.main()
+    assert failure.value.code != 0
+    assert (
+        "JVC_RELEASE_FORBIDDEN_TERMS must contain at least one private term"
+        in capsys.readouterr().err
+    )

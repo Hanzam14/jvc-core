@@ -16,7 +16,7 @@ Terminology: ISOLATED INSTALL ACCEPTANCE. This is not a clean-machine test;
 an external fresh-user/VM run remains a recommended human release gate.
 
 Usage:
-    python scripts/release_acceptance.py [--keep DIR]
+    python scripts/release_acceptance.py [--keep DIR] [--no-private-terms]
 """
 
 from __future__ import annotations
@@ -107,14 +107,15 @@ def purge_verified(path: Path, label: str) -> None:
     check(f"purged {label}", not path.exists(), str(path))
 
 
+def configured_private_terms() -> tuple[str, ...]:
+    raw_terms = os.environ.get("JVC_RELEASE_FORBIDDEN_TERMS", "").split(",")
+    terms = (term.strip().casefold() for term in raw_terms)
+    return tuple(term for term in terms if term)
+
+
 def contains_forbidden_term(value: str) -> bool:
-    configured = os.environ.get("JVC_RELEASE_FORBIDDEN_TERMS", "").split(",")
     folded = value.casefold()
-    return any(
-        term.casefold() in folded
-        for marker in (*BUILTIN_FORBIDDEN_TERMS, *configured)
-        if (term := marker.strip())
-    )
+    return any(term in folded for term in (*BUILTIN_FORBIDDEN_TERMS, *configured_private_terms()))
 
 
 def audit_member_name(name: str, archive: str) -> None:
@@ -140,7 +141,18 @@ def audit_member_content(name: str, data: bytes, archive: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Isolated-install acceptance for JVC.")
     parser.add_argument("--keep", type=Path, default=None, help="Keep work dir for inspection")
+    parser.add_argument(
+        "--no-private-terms",
+        action="store_true",
+        help="Permit an empty private list in tests/CI only",
+    )
     args = parser.parse_args()
+
+    if not args.no_private_terms and not configured_private_terms():
+        parser.error(
+            "JVC_RELEASE_FORBIDDEN_TERMS must contain at least one private term. "
+            "Use --no-private-terms only for tests/CI without the private list."
+        )
 
     if args.keep is not None:
         keep = Path(args.keep).resolve()

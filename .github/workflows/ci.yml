@@ -78,7 +78,7 @@ jobs:
 
       - name: Isolated-install acceptance
         run: |
-          python scripts/release_acceptance.py
+          python scripts/release_acceptance.py --no-private-terms
 
       - name: Run acceptance tests
         run: |

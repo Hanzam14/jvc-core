@@ -40,7 +40,7 @@ Before releasing any artifact:
    - Confirm package code, standard distribution metadata, and license text are included (no server module ships in 0.1.0).
    - Confirm no test temporary files, caches, or `.continuity/` state exist.
 2. **Privacy Scan:**
-   - Set `JVC_RELEASE_FORBIDDEN_TERMS` in the release environment to a comma-separated list of private names to screen for. The harness checks archive names and UTF-8 contents for these literal terms, ignoring case, and always checks for generic leak patterns.
+   - Release runs require `JVC_RELEASE_FORBIDDEN_TERMS` with at least one private term. Separate terms with commas. The harness checks archive names and UTF-8 contents for these terms, ignoring case. Use `--no-private-terms` only for tests or CI without the private list. Generic leak checks still run.
 3. **Isolated Install Acceptance (required):**
    - Run the deterministic harness, which builds the wheel/sdist, creates a brand-new temporary virtual environment, installs the wheel, unsets `PYTHONPATH`, and invokes the installed CLI from outside the checkout:
      ```bash
