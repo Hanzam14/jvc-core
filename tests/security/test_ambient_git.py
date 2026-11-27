@@ -1,4 +1,4 @@
-"""Adversarial repository-local Git helper tests (Astra Finding 4).
+"""Adversarial repository-local Git helper tests (Review finding 4).
 
 Proves absence of side effects (no sentinel file creation), not merely
 return codes, for: clean filters, process filters, textconv, external diff,

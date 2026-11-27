@@ -23,7 +23,7 @@ The project registry is maintained as a Markdown table with 6 required columns:
 
 Each registered project defines its execution parameters inside `AGENTS.md`:
 
-```markdown
+````markdown
 <!-- ICM_EXECUTION_START -->
 ```json
 {
@@ -54,13 +54,13 @@ Each registered project defines its execution parameters inside `AGENTS.md`:
 }
 ```
 <!-- ICM_EXECUTION_END -->
-```
+````
 
 ---
 
 ## 3. Governance Policy (`governance-policy.json`)
 
-Controls mutation invariants and secret classification:
+See the [policy schema](../schemas/governance-policy.schema.json) for configuration fields. The executor applies the path rules documented in [SECURITY.md](../SECURITY.md).
 
 ```json
 {
@@ -78,14 +78,6 @@ Controls mutation invariants and secret classification:
     "mandatory_secret_deny": true,
     "cas_required_for_overwrite": true,
     "git_stage_exact_files_only": true
-  },
-  "secret_classes": [
-    ".env", ".env.*", "credential.*", "credentials.*",
-    "secret.*", "secrets.*", "token.*", "tokens.*",
-    "auth.*", "*.pem", "*.key", "*.ppk", "*.p12", "*.pfx"
-  ],
-  "protected_surfaces": [
-    ".git", ".continuity", "_config", "contracts", "_promotions", ".gitattributes"
-  ]
+  }
 }
 ```

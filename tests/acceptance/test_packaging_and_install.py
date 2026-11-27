@@ -6,6 +6,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+from scripts.release_acceptance import audit_member_name
+
 
 def test_build_and_archive_contents(tmp_path):
     pkg_root = Path(__file__).resolve().parents[2]
@@ -46,15 +48,8 @@ def test_build_and_archive_contents(tmp_path):
         assert any(n.startswith("jvc/recovery/store.py") for n in names)
         assert any(n.startswith("jvc/continuity/state.py") for n in names)
 
-        # Invariant: No private paths or secrets in archive
-        for n in names:
-            lower = n.lower()
-            assert "thrive" not in lower
-            assert "hermes" not in lower
-            assert "client-web" not in lower
-            assert "hoybos" not in lower
-            assert not lower.endswith(".key")
-            assert not lower.endswith(".pem")
+        for name in names:
+            audit_member_name(name, "wheel")
 
         # Invariant: deferred 0.1.0 surfaces must not ship
         assert not any("execution/server.py" in n for n in names)
@@ -64,9 +59,5 @@ def test_build_and_archive_contents(tmp_path):
         tar_names = tar.getnames()
         assert any(n.endswith("pyproject.toml") for n in tar_names)
         assert any(n.endswith("README.md") for n in tar_names)
-        for n in tar_names:
-            lower = n.lower()
-            assert "thrive" not in lower
-            assert "hermes" not in lower
-            assert "hoybos" not in lower
-            assert not lower.endswith(".key")
+        for name in tar_names:
+            audit_member_name(name, "sdist")

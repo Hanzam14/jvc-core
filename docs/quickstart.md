@@ -68,7 +68,7 @@ Read the returned root trio in order, then follow HANDOFF.md to the current stag
 
 ## 4. Run the Synthetic Demo
 
-Test all 15 core operations (routing, checks, CAS writes, rollback, Git staging, and continuity) end-to-end:
+Test all 15 core operations (routing, checks, guarded writes, rollback, Git staging, and continuity) end-to-end:
 
 ```bash
 jvc demo

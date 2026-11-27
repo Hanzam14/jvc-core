@@ -37,21 +37,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REPO_NORM = os.path.normcase(str(REPO_ROOT.resolve()))
 
-# Name-level markers (case-insensitive substring on member names).
-BANNED_NAME_MARKERS = (
-    "thrive",
-    "hermes",
-    "client-web",
-    "hoybos",
-    "jvc-oss-staging",
-)
+BUILTIN_FORBIDDEN_TERMS = ("private-project", "private-user")
 BANNED_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 
 # Content-level patterns scanned inside text-decodable archive members.
 BANNED_CONTENT_RES = [
-    re.compile(r"thrive|hermes|client-web-business|native-ai-ads", re.IGNORECASE),
-    re.compile(r"Hoybos"),
-    re.compile(r"JVC-OSS-STAGING"),
     re.compile(r"jvc-core\.org"),
     re.compile(r"github\.com/placeholder"),
     re.compile(r"C:\\(Users|Projects)\\", re.IGNORECASE),
@@ -117,11 +107,27 @@ def purge_verified(path: Path, label: str) -> None:
     check(f"purged {label}", not path.exists(), str(path))
 
 
+def contains_forbidden_term(value: str) -> bool:
+    configured = os.environ.get("JVC_RELEASE_FORBIDDEN_TERMS", "").split(",")
+    folded = value.casefold()
+    return any(
+        term.casefold() in folded
+        for marker in (*BUILTIN_FORBIDDEN_TERMS, *configured)
+        if (term := marker.strip())
+    )
+
+
+def audit_member_name(name: str, archive: str) -> None:
+    check(f"{archive} member name contains no forbidden term", not contains_forbidden_term(name))
+    check(f"{archive} suffix ok: {name}", not name.lower().endswith(BANNED_SUFFIXES))
+
+
 def audit_member_content(name: str, data: bytes, archive: str) -> None:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return  # Binary member: names/suffixes are still checked.
+    check(f"{archive} member content contains no forbidden term", not contains_forbidden_term(text))
     for rx in BANNED_CONTENT_RES:
         match = rx.search(text)
         check(
@@ -183,8 +189,7 @@ def main() -> int:
         check(f"wheel has {required}", required in wheel_names)
     for n in wheel_names:
         lower = n.lower()
-        check(f"wheel name clean: {n}", not any(m in lower for m in BANNED_NAME_MARKERS))
-        check(f"wheel suffix ok: {n}", not lower.endswith(BANNED_SUFFIXES))
+        audit_member_name(n, "wheel")
         check("wheel excludes deferred server", "server.py" not in lower, n)
     for n, blob in wheel_blobs.items():
         audit_member_content(n, blob, "wheel")
@@ -199,7 +204,7 @@ def main() -> int:
         check(f"sdist has {required}", f"{top}/{required}" in sdist_names, required)
     for n in sdist_names:
         lower = n.lower()
-        check(f"sdist name clean: {n}", not any(m in lower for m in BANNED_NAME_MARKERS))
+        audit_member_name(n, "sdist")
         check("sdist excludes deferred server", "server.py" not in lower, n)
     for n, blob in sdist_blobs.items():
         audit_member_content(n, blob, "sdist")

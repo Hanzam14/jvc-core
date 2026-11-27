@@ -1,4 +1,4 @@
-"""HMAC trust-root provisioning tests (Astra Finding 6).
+"""HMAC trust-root provisioning tests (Review finding 6).
 
 1. trust root under a governed project is rejected
 2. first provisioning succeeds

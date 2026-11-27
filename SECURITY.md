@@ -1,40 +1,33 @@
 # Security Policy
 
-## Reporting Security Issues
+## Reporting security issues
 
-Maintainer: **hanzam14**. Report security issues privately via GitHub private vulnerability reporting: <https://github.com/Hanzam14/jvc-core/security/advisories/new>. Do not open a public issue for a suspected boundary bypass.
+Report security issues and suspected boundary bypasses privately to maintainer **hanzam14** through [GitHub private vulnerability reporting](https://github.com/Hanzam14/jvc-core/security/advisories/new).
 
----
+## Trust model
 
-## Threat Model & Boundary Assumptions
+The trusted operator or host process controls the execution environment, routes, policies, pinned executable identities, and the 256-bit HMAC key. Keep the key outside every governed root. JVC refuses to initialize if its recovery store, capability trust store, or lock directory resolves inside any governed root.
 
-### Trusted Plane (Host & Operator)
-- Host operator operating environment and shell.
-- Host configuration files and governance policies.
-- Cryptographic HMAC operator authorization keys (provisioned outside all governed roots).
-- Pinned executable identities (e.g., system Git, Python binaries with verified SHA-256 hashes).
-- Host-owned recovery store, capability trust store, and interprocess lock directory (all outside governed roots).
+Treat agent requests, natural-language input, and project files, scripts, and dependencies as lower trust. Agents can request operations through the CLI or `GovernedExecutor` within the configured project boundaries. Only the trusted host can run checks from a pinned manifest or sign operator capabilities. JVC mediates only operations through its governed interface. The operating system controls processes run directly outside JVC. Interprocess locks coordinate writers on the local host. Version 0.1.0 has no network interface.
 
-### Untrusted / Lower-Trust Plane (Tool-Calling Agents)
-- Model-facing tool execution requests (e.g., file writes, Git staging, branch switching).
-- Project contents, dependencies, scripts, and Markdown files.
-- Natural-language queries.
+## Secret path denylist
 
----
+Where JVC validates an individual path, it checks the canonical project-relative path without regard to case. It denies these paths for every caller:
 
-## Security Guarantees & Non-Guarantees
+- Exact paths relative to the project root: `.claude/settings.local.json`, `.ssh/config`, `.ssh/authorized_keys`, `.ssh/id_rsa`, and `.ssh/id_ed25519`.
+- Any path component equal to `.env`, `credential`, `credentials`, `secret`, `secrets`, `token`, `tokens`, `auth`, `id_rsa`, or `id_ed25519`. These names also match when followed by a dot and any extension.
+- Any component with a final suffix of `.pem`, `.key`, `.ppk`, `.p12`, or `.pfx`, or containing `recoveryphrase` or `recoveryseed` with an optional hyphen, underscore, or space between the words.
 
-### What JVC Provides (within its documented scope):
-1. **Path Containment:** Actions mediated through JVC cannot escape the canonical resolved project root.
-2. **Secret-Pattern Denial:** Listed secret filename patterns (`.env`, `credentials.*`, `*.pem`, `*.key`, `id_rsa`, `token.json`, `auth.json`, `*.p12`, `*.pfx`, and related) are denied before read, write, stage, or diff operations. This is a denylist, not a secret detector.
-3. **Lock-Serialized Preimage Checks:** Stale writes are rejected; concurrent writers presenting the same preimage serialize under an interprocess lock so exactly one succeeds. Locking failures fail closed.
-4. **Preimage Recovery:** All successful writes are preceded by a verified backup image plus a durable write-ahead journal record; interrupted transactions are reconciled or flagged `RECOVERY_REQUIRED` on restart.
-5. **Explicit Git Helper Policy:** Ambient hooks and environment are neutralized; repository-local executable helpers (filters, textconv, external diff, includes) are rejected for mutations and neutralized for bounded diff.
-6. **Bounded Inspection:** Git read surfaces require explicit file paths (no repository-wide diff) and enforce byte bounds.
+The denylist checks names. It does not scan file contents, Git messages, or output for secret values.
 
-### What JVC Does NOT Guarantee:
-1. **Unrestricted Shell Sandbox:** JVC does **not** sandbox arbitrary commands run outside of JVC by a process that already has unrestricted local user shell access.
-2. **Kernel Isolation:** JVC is a policy and verification engine, not a hypervisor or OS container.
-3. **Universal Replay Prevention:** Capability single-use is guaranteed within one configured trust store on the local host only.
-4. **Complete Confidentiality Scanning:** Filename denylists and path validation bound the diff interface; they do not detect secrets by content.
-5. **Network Security:** There is no network-facing interface in 0.1.0.
+## Protected paths and held projects
+
+The default protected paths are `.git`, paths under `.git/`, `.continuity/`, `_config/`, `_promotions/`, and `contracts/` at the project root, plus any `.gitattributes` file. These Git attributes can select executable helpers. Ordinary governed operations using protected paths are denied. The host can authorize a governed file write with a signed capability. Writes to projects marked `held` also need operator authorization. The path rules are implemented in [boundaries.py](src/jvc/policy/boundaries.py).
+
+## Single-use operator capabilities
+
+JVC validates the HMAC-SHA256 signature, the proposed operation and payload, and expiration. It exclusively creates a record of the consumed nonce and flushes and syncs that file before permitting the action. A file persistence failure denies authorization. If file sync fails, JVC attempts to remove the incomplete record.
+
+Single-use applies within one configured trust store on the local host. Separate or restored stores have independent records. Directory sync is best-effort. A power loss can lose the directory entry on filesystems without directory sync, even after the file contents were synced.
+
+See [security implementation](docs/security-model.md) for path containment, write verification, recovery, and Git restrictions.

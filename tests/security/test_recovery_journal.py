@@ -1,4 +1,4 @@
-"""Transactional recovery journal tests (Astra Finding 5).
+"""Transactional recovery journal tests (Review finding 5).
 
 Failure injection at journal boundaries (no machine killing):
 A. failure after backup creation but before target write

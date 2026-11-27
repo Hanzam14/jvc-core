@@ -1,4 +1,4 @@
-"""Bounded git-diff regression tests (Astra Finding 3).
+"""Bounded git-diff regression tests (Review finding 3).
 
 0.1.0 contract: git diff is a bounded inspection interface over explicitly
 listed files, NOT a repository-wide confidentiality scanner. Repository-wide
