@@ -16,7 +16,7 @@ Terminology: ISOLATED INSTALL ACCEPTANCE. This is not a clean-machine test;
 an external fresh-user/VM run remains a recommended human release gate.
 
 Usage:
-    python scripts/release_acceptance.py [--keep DIR]
+    python scripts/release_acceptance.py [--keep DIR] [--no-private-terms]
 """
 
 from __future__ import annotations
@@ -37,21 +37,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REPO_NORM = os.path.normcase(str(REPO_ROOT.resolve()))
 
-# Name-level markers (case-insensitive substring on member names).
-BANNED_NAME_MARKERS = (
-    "thrive",
-    "hermes",
-    "client-web",
-    "hoybos",
-    "jvc-oss-staging",
-)
+BUILTIN_FORBIDDEN_TERMS = ("private-project", "private-user")
 BANNED_SUFFIXES = (".key", ".pem", ".pfx", ".p12")
 
 # Content-level patterns scanned inside text-decodable archive members.
 BANNED_CONTENT_RES = [
-    re.compile(r"thrive|hermes|client-web-business|native-ai-ads", re.IGNORECASE),
-    re.compile(r"Hoybos"),
-    re.compile(r"JVC-OSS-STAGING"),
     re.compile(r"jvc-core\.org"),
     re.compile(r"github\.com/placeholder"),
     re.compile(r"C:\\(Users|Projects)\\", re.IGNORECASE),
@@ -117,11 +107,28 @@ def purge_verified(path: Path, label: str) -> None:
     check(f"purged {label}", not path.exists(), str(path))
 
 
+def configured_private_terms() -> tuple[str, ...]:
+    raw_terms = os.environ.get("JVC_RELEASE_FORBIDDEN_TERMS", "").split(",")
+    terms = (term.strip().casefold() for term in raw_terms)
+    return tuple(term for term in terms if term)
+
+
+def contains_forbidden_term(value: str) -> bool:
+    folded = value.casefold()
+    return any(term in folded for term in (*BUILTIN_FORBIDDEN_TERMS, *configured_private_terms()))
+
+
+def audit_member_name(name: str, archive: str) -> None:
+    check(f"{archive} member name contains no forbidden term", not contains_forbidden_term(name))
+    check(f"{archive} suffix ok: {name}", not name.lower().endswith(BANNED_SUFFIXES))
+
+
 def audit_member_content(name: str, data: bytes, archive: str) -> None:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return  # Binary member: names/suffixes are still checked.
+    check(f"{archive} member content contains no forbidden term", not contains_forbidden_term(text))
     for rx in BANNED_CONTENT_RES:
         match = rx.search(text)
         check(
@@ -134,7 +141,18 @@ def audit_member_content(name: str, data: bytes, archive: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Isolated-install acceptance for JVC.")
     parser.add_argument("--keep", type=Path, default=None, help="Keep work dir for inspection")
+    parser.add_argument(
+        "--no-private-terms",
+        action="store_true",
+        help="Permit an empty private list in tests/CI only",
+    )
     args = parser.parse_args()
+
+    if not args.no_private_terms and not configured_private_terms():
+        parser.error(
+            "JVC_RELEASE_FORBIDDEN_TERMS must contain at least one private term. "
+            "Use --no-private-terms only for tests/CI without the private list."
+        )
 
     if args.keep is not None:
         keep = Path(args.keep).resolve()
@@ -183,8 +201,7 @@ def main() -> int:
         check(f"wheel has {required}", required in wheel_names)
     for n in wheel_names:
         lower = n.lower()
-        check(f"wheel name clean: {n}", not any(m in lower for m in BANNED_NAME_MARKERS))
-        check(f"wheel suffix ok: {n}", not lower.endswith(BANNED_SUFFIXES))
+        audit_member_name(n, "wheel")
         check("wheel excludes deferred server", "server.py" not in lower, n)
     for n, blob in wheel_blobs.items():
         audit_member_content(n, blob, "wheel")
@@ -199,7 +216,7 @@ def main() -> int:
         check(f"sdist has {required}", f"{top}/{required}" in sdist_names, required)
     for n in sdist_names:
         lower = n.lower()
-        check(f"sdist name clean: {n}", not any(m in lower for m in BANNED_NAME_MARKERS))
+        audit_member_name(n, "sdist")
         check("sdist excludes deferred server", "server.py" not in lower, n)
     for n, blob in sdist_blobs.items():
         audit_member_content(n, blob, "sdist")

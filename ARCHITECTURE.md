@@ -6,13 +6,13 @@ This document details the architectural layers, invariants, and data flows of th
 
 ## 1. Architectural Layers
 
-JVC is structured into six clean, decoupled subsystems:
+JVC has seven subsystems:
 
 ```
 src/jvc/
 ├── configuration.py   # Registry schemas, Route dataclasses, Policy definitions
 ├── routing.py         # Deterministic lexical router & query matching
-├── contracts.py       # ICM execution contracts & declared check definitions
+├── contracts.py       # Execution contracts & declared check definitions
 ├── policy/            # Governance, boundaries, prewrite guards & authority
 │   ├── boundaries.py  # Path normalization, containment, secret & control plane rules
 │   ├── guard.py       # Prewrite lifecycle (proposed -> approved -> applied -> verified)
@@ -20,7 +20,7 @@ src/jvc/
 │   └── authority.py   # HMAC capability signing, durable nonces, trust provisioning
 ├── execution/         # Governed execution & runner engine
 │   ├── runner.py      # Environment sanitization & pinned check execution
-│   └── executor.py    # GovernedExecutor: locked CAS writes, journal, bounded Git
+│   └── executor.py    # GovernedExecutor: locked writes, journal, bounded Git
 ├── recovery/          # Backup-first recovery subsystem
 │   └── store.py       # Preimage backups, write-ahead journal, durable rollback
 └── continuity/        # Project continuity & state management
@@ -45,18 +45,16 @@ src/jvc/
   - `ROUTED`: Exactly one project matched.
 
 ### B. Execution Contracts (`contracts.py`)
-- Standardized execution parameters embedded directly in each project's `AGENTS.md` inside `<!-- ICM_EXECUTION_START -->` blocks.
+- A project's `AGENTS.md` can embed an [execution contract](docs/configuration.md#2-execution-contract-agentsmd).
 - Declares working directory (`cwd`), persistence mode (`git`, `onedrive`, `local`), capability privacy class, runtime probe, preflight check, and verify check.
 
 ### C. Policy & Boundary Enforcement (`policy/`)
-- **Root Containment:** Every path target is normalized and checked against `Path.resolve().relative_to(root.resolve())`. Traversal sequences (`../`), encoded forms (`%2e%2e`), absolute drives, and control characters are rejected immediately.
-- **Secret Denial:** Denies access to files matching secret patterns (`.env`, `credentials.*`, `secret.*`, `token.*`, `auth.*`, `*.pem`, `*.key`, `*.ppk`, `*.p12`, `*.pfx`, `id_rsa`) regardless of caller intent.
-- **Control-Plane Surface:** Protects sensitive management files (`.git/`, `.continuity/`, `_config/`, `contracts/`, `_promotions/`, `.gitattributes`). Model operations attempting to mutate these files without valid HMAC operator capabilities are rejected with `PermissionError`.
-- **Interprocess Locks:** Per-target OS file locks (`policy/locks.py`) serialize the read/validate/mutate critical section across processes. The lock directory is host-owned outside all governed roots; locking failures fail closed (never silently unlocked).
-- **Operator Authority:** Privileged actions require an HMAC-SHA256 capability signed with a host-owned secret. Nonces are consumed with exclusive file creation plus flush/fsync before the privileged action executes, giving single-use within one configured trust store on the local host.
+- **Root Containment:** Every path target is normalized and checked against `Path.resolve().relative_to(root.resolve())`. JVC rejects paths that escape through parent traversal or symlinks, percent-encoded aliases, absolute paths, drive specifiers, and control characters.
+- **Path and authorization rules:** See [SECURITY.md](SECURITY.md) for the secret denylist, protected paths, and operator trust model.
+- **Interprocess locks:** Per-target OS locks (`policy/locks.py`) serialize the read, check, and write steps. A lock failure stops the operation.
 
 ### D. Governed Mutation & Recovery (`execution/executor.py`, `recovery/store.py`)
-- **Lock-Serialized Preimage Checks:** If a target file exists, the caller must supply `expected_preimage_sha256`. Under the per-target interprocess lock, the executor verifies `SHA256(current_file_bytes) == expected_preimage_sha256`; concurrent writers presenting the same preimage serialize so exactly one succeeds.
+- **Lock-Serialized Preimage Checks:** If a target file exists, the caller must supply `expected_preimage_sha256`. Under the per-target interprocess lock, the executor verifies `SHA256(current_file_bytes) == expected_preimage_sha256`; a later writer using the old hash detects a conflict if the contents changed.
 - **Write-Ahead Journal:** Before mutating, a durable `PREPARED` transaction record (backup + metadata, atomic replacement, fsync) is persisted. After atomic target replacement the journal advances `APPLIED` then `VERIFIED`. `RecoveryStore.recover()` reconciles interrupted transactions on startup (`RECOVERED_UNAPPLIED` or fail-closed `RECOVERY_REQUIRED`).
 - **Preimage Backup:** Before any file modification, the exact bytes are stored in the recovery store as `recovery-<project_id>-<timestamp>-<nonce>.bak` along with a JSON receipt.
 - **Durable Write:** Data is written to a temporary file in the target directory, flushed, synced to disk with `os.fsync()`, atomically replaced via `os.replace()`, with best-effort parent-directory durability where supported.

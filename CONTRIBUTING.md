@@ -1,24 +1,13 @@
 # Contributing to JVC
 
-We welcome contributions to JVC. Please follow these guidelines to maintain code quality, security boundaries, and determinism.
+```bash
+git clone https://github.com/Hanzam14/jvc-core
+cd jvc-core
+pip install -e ".[dev]"
+python -m pytest -q
+```
 
----
-
-## Development Setup
-
-1. **Clone and Install:**
-   ```bash
-   git clone <repository_url>
-   cd jvc
-   pip install -e ".[dev]"
-   ```
-
-2. **Run Test Suite:**
-   ```bash
-   pytest -v
-   ```
-
----
+Read [AGENTS.md](AGENTS.md) before making changes.
 
 ## Core Invariants to Preserve
 
@@ -28,10 +17,4 @@ We welcome contributions to JVC. Please follow these guidelines to maintain code
 4. **Preimage Checks:** Every modification to an existing file must be validated against its caller-declared preimage hash inside the per-target interprocess lock.
 5. **No Ambient Leaks:** The subprocess runner must maintain environment sanitization, stripping ambient API keys and Git variables.
 
----
-
-## Pull Request Guidelines
-
-- Ensure 100% of unit, integration, and security tests pass.
-- Add tests covering new invariants, boundary cases, or path validation checks.
-- Keep commits focused, clean, and well-described.
+Add tests for new invariants and boundary cases. Run the full suite before opening a focused pull request.

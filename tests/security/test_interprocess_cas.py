@@ -1,4 +1,4 @@
-"""Adversarial interprocess concurrency tests (Astra Finding 1).
+"""Adversarial interprocess concurrency tests (Review finding 1).
 
 Genuinely overlapping processes (not sequential simulations):
 1. Two processes writing with the SAME expected preimage -> exactly one wins.
@@ -243,7 +243,7 @@ def _make_link(target: Path, link: Path) -> bool:
 
 
 def test_symlink_junction_aliases_share_lock_identity(tmp_path):
-    """Two spellings of one resource via links share one lock (Astra §19.4)."""
+    """Two spellings of one resource via links share one lock (Review finding section 19.4)."""
     from jvc.continuity.state import ContinuityManager
     from jvc.policy.locks import canonical_resource_id, lock_name_for_resource
 
@@ -385,7 +385,7 @@ def test_lock_name_invalid_fails_closed(tmp_path):
 
 
 def test_absent_file_case_aliases_share_lock_identity(tmp_path):
-    """Windows absent-target aliases must map to one lock (Astra §19.3)."""
+    """Windows absent-target aliases must map to one lock (Review finding section 19.3)."""
     import os as _os
 
     from jvc.policy.locks import canonical_resource_id, lock_name_for_resource

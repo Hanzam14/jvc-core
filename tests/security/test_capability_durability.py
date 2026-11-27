@@ -1,4 +1,4 @@
-"""Capability replay durability and trust-store boundary tests (Astra Finding 2).
+"""Capability replay durability and trust-store boundary tests (Review finding 2).
 
 Contract under test: capability single-use is guaranteed within ONE
 configured trust store under the supported local-host model. The consumed
@@ -242,7 +242,7 @@ def test_separate_stores_do_not_share_state(replay_env):
 
 
 def test_nonce_fsync_failure_denies_authorization(replay_env, monkeypatch):
-    """A failed nonce fsync must deny, never authorize (Astra §19.5)."""
+    """A failed nonce fsync must deny, never authorize (Review finding section 19.5)."""
     import jvc.policy.authority as auth
 
     _, conf_store, secret = replay_env
