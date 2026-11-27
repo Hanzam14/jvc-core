@@ -30,6 +30,7 @@ documented host-only and never exposed through the CLI:
   authority through any 0.1.0 model-facing surface.
 - `jvc.execution.runner.run_declared_check` — pinned execution engine; safe
   only with a host-constructed manifest and pinned executables.
+- `jvc.policy.drift.check_pinned_files` — read-only file-pin inspection using a host-supplied root and nonempty pin mapping; no CLI or model-facing executor exposure. See [operator workflow](operator-workflow.md).
 - `jvc.policy.guard.PrewriteGuard` — manifest lifecycle with boundary-checked
   entry paths and screened output paths; host-chosen paths.
 - `jvc.recovery.store.RecoveryStore` — raw target paths; boundary enforcement

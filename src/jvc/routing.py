@@ -35,8 +35,24 @@ def alias_present(query: str, alias: str) -> bool:
     )
 
 
+def _route_summary(route: Route, matched: list[str]) -> dict[str, Any]:
+    """Return route metadata without reading the project's execution contract."""
+    return {
+        "project_id": route.project_id,
+        "root": str(route.root),
+        "status": route.status,
+        "matched_aliases": sorted(
+            matched, key=lambda val: (-len(normalize(val)), val)
+        ),
+        "startup": [str(route.root / rel) for rel in route.startup],
+        "handoff": route.handoff,
+        "execution": {"status": "NOT_LOADED"},
+    }
+
+
 def route_payload(route: Route, matched: list[str]) -> dict[str, Any]:
-    """Generate execution details and startup sequence for a matched route."""
+    """Generate execution details and startup sequence for a selected route."""
+    payload = _route_summary(route, matched)
     try:
         contract_data = load_contract(route.root / "AGENTS.md")
         contract = contract_data.to_dict()
@@ -54,17 +70,8 @@ def route_payload(route: Route, matched: list[str]) -> dict[str, Any]:
     except (OSError, KeyError, ContractError) as exc:
         execution = {"status": "INVALID", "detail": str(exc)}
 
-    return {
-        "project_id": route.project_id,
-        "root": str(route.root),
-        "status": route.status,
-        "matched_aliases": sorted(
-            matched, key=lambda val: (-len(normalize(val)), val)
-        ),
-        "startup": [str(route.root / rel) for rel in route.startup],
-        "handoff": route.handoff,
-        "execution": execution,
-    }
+    payload["execution"] = execution
+    return payload
 
 
 def resolve_query(
@@ -98,7 +105,27 @@ def resolve_query(
             "status": "UNKNOWN",
             "query": query,
             "routes": [],
-            "message": "No registered project alias matched; load no project context.",
+            "message": (
+                "No registered project alias matched; ask for clarification or hold. "
+                "Do not infer a fallback or current-working-directory project. "
+                "Create an inbox item only if the user asks to park the request."
+            ),
+        }
+
+    explicit_multi_intent = bool(MULTI_MARKERS.search(query))
+    if len(matches) > 1 and not explicit_multi_intent:
+        # Do not read candidate project files until the user identifies a route.
+        summaries = [_route_summary(route, aliases) for route, aliases in matches]
+        return {
+            "status": "AMBIGUOUS",
+            "query": query,
+            "routes": summaries,
+            "message": (
+                "Multiple projects matched without explicit multi-project intent; "
+                "ask for clarification or hold. Execution contracts remain unloaded. "
+                "Do not infer a fallback or current-working-directory project. "
+                "Create an inbox item only if the user asks to park the request."
+            ),
         }
 
     payloads = [route_payload(route, aliases) for route, aliases in matches]
@@ -111,19 +138,11 @@ def resolve_query(
             "message": "Read the returned root trio in order, then follow HANDOFF.md to the current stage. Load no unrelated context.",
         }
 
-    if MULTI_MARKERS.search(query):
-        return {
-            "status": "MULTI_ROUTE",
-            "query": query,
-            "routes": payloads,
-            "message": "Keep project contexts, authorities, and outputs separate.",
-        }
-
     return {
-        "status": "AMBIGUOUS",
+        "status": "MULTI_ROUTE",
         "query": query,
         "routes": payloads,
-        "message": "Multiple projects matched without explicit multi-project intent; load no project context.",
+        "message": "Keep project contexts, authorities, and outputs separate.",
     }
 
 
@@ -132,6 +151,11 @@ def format_human(report: dict[str, Any]) -> str:
     lines = [f"{report['status']}: {report['query']}"]
     for route in report.get("routes", []):
         execution = route.get("execution", {})
+        runtime = execution.get("runtime_kind")
+        if execution.get("status") == "NOT_LOADED":
+            runtime = "NOT_LOADED"
+        elif not runtime:
+            runtime = "INVALID"
         lines.extend(
             [
                 f"project_id: {route['project_id']}",
@@ -142,7 +166,7 @@ def format_human(report: dict[str, Any]) -> str:
                     f"  {idx}. {path}"
                     for idx, path in enumerate(route.get("startup", []), start=1)
                 ],
-                f"runtime: {execution.get('runtime_kind', 'INVALID')}",
+                f"runtime: {runtime}",
                 f"preflight: {execution.get('preflight')}",
                 f"write_policy: {execution.get('write_policy', execution.get('detail'))}",
             ]

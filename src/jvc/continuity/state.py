@@ -42,6 +42,57 @@ class ConflictError(ContinuityError):
     """Raised when an optimistic concurrency revision conflict is detected."""
 
 
+def _validate_state_data(data: Any) -> dict[str, Any]:
+    """Validate fields required for continuity operations, retaining extensions."""
+    if not isinstance(data, dict):
+        raise ContinuityError("state file must contain a JSON object")
+
+    required_fields = {
+        "schema_version",
+        "project_id",
+        "metadata_revision",
+        "persistence",
+        "privacy",
+        "active_workstream",
+        "handoff_sha256",
+    }
+    missing = sorted(required_fields.difference(data))
+    if missing:
+        raise ContinuityError(
+            f"state file is missing required fields: {', '.join(missing)}"
+        )
+
+    if type(data["schema_version"]) is not int or data["schema_version"] != SCHEMA_VERSION:
+        raise ContinuityError(
+            f"state schema_version must be {SCHEMA_VERSION}"
+        )
+    if not isinstance(data["project_id"], str) or not data["project_id"].strip():
+        raise ContinuityError("state project_id must be a non-empty string")
+    revision = data["metadata_revision"]
+    if type(revision) is not int or revision < 1:
+        raise ContinuityError("state metadata_revision must be a positive integer")
+    for field_name in ("persistence", "privacy"):
+        value = data[field_name]
+        if not isinstance(value, str) or not value.strip():
+            raise ContinuityError(f"state {field_name} must be a non-empty string")
+    active_workstream = data["active_workstream"]
+    if active_workstream is not None and (
+        not isinstance(active_workstream, str) or not active_workstream.strip()
+    ):
+        raise ContinuityError(
+            "state active_workstream must be a non-empty string or null"
+        )
+    handoff_sha = data["handoff_sha256"]
+    if handoff_sha is not None and (
+        not isinstance(handoff_sha, str)
+        or re.fullmatch(r"[0-9a-fA-F]{64}", handoff_sha) is None
+    ):
+        raise ContinuityError(
+            "state handoff_sha256 must be a SHA-256 hex digest or null"
+        )
+    return data
+
+
 def utc_now() -> str:
     return (
         dt.datetime.now(dt.timezone.utc)
@@ -141,10 +192,6 @@ class ContinuityManager:
         if self.is_initialized():
             raise ContinuityError(f"continuity already initialized in {self.root}")
 
-        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
-        self.decisions_dir.mkdir(parents=True, exist_ok=True)
-        self.workstreams_dir.mkdir(parents=True, exist_ok=True)
-
         handoff_path = self.root / "HANDOFF.md"
         handoff_sha = (
             sha256_file(handoff_path) if handoff_path.is_file() else None
@@ -161,6 +208,10 @@ class ContinuityManager:
             "created_at": utc_now(),
             "updated_at": utc_now(),
         }
+        _validate_state_data(state)
+        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+        self.decisions_dir.mkdir(parents=True, exist_ok=True)
+        self.workstreams_dir.mkdir(parents=True, exist_ok=True)
         atomic_write(
             self.state_file,
             (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8"),
@@ -171,9 +222,10 @@ class ContinuityManager:
         if not self.is_initialized():
             raise ContinuityError("continuity is not initialized")
         try:
-            return json.loads(self.state_file.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            data = json.loads(self.state_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ContinuityError(f"failed to read state file: {exc}") from exc
+        return _validate_state_data(data)
 
     def checkpoint(
         self,
@@ -382,18 +434,29 @@ class ContinuityManager:
         }
 
     def verify(self) -> dict[str, Any]:
-        """Verify project continuity state and handoff integrity."""
+        """Verify state shape and handoff integrity without mutating state."""
         if not self.is_initialized():
             return {"status": "NOT_INITIALIZED", "detail": "continuity state missing"}
 
-        state = self.load_state()
+        try:
+            state = self.load_state()
+        except ContinuityError as exc:
+            return {"status": "FAIL", "detail": str(exc)}
+
         handoff_path = self.root / "HANDOFF.md"
         if not handoff_path.is_file():
             return {"status": "FAIL", "detail": "HANDOFF.md missing"}
 
-        current_handoff_sha = sha256_file(handoff_path)
-        recorded_handoff_sha = state.get("handoff_sha256")
-        if recorded_handoff_sha and current_handoff_sha != recorded_handoff_sha:
+        recorded_handoff_sha = state["handoff_sha256"]
+        if recorded_handoff_sha is None:
+            return {"status": "FAIL", "detail": "HANDOFF.md SHA-256 pin missing"}
+
+        try:
+            current_handoff_sha = sha256_file(handoff_path)
+        except OSError as exc:
+            return {"status": "FAIL", "detail": f"failed to read HANDOFF.md: {exc}"}
+
+        if current_handoff_sha != recorded_handoff_sha.upper():
             return {
                 "status": "DRIFT",
                 "detail": "HANDOFF.md hash does not match state record",
@@ -403,8 +466,8 @@ class ContinuityManager:
 
         return {
             "status": "PASS",
-            "project_id": state.get("project_id"),
-            "metadata_revision": state.get("metadata_revision"),
+            "project_id": state["project_id"],
+            "metadata_revision": state["metadata_revision"],
             "handoff_sha256": current_handoff_sha,
         }
 

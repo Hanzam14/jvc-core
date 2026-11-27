@@ -15,6 +15,7 @@ src/jvc/
 ├── contracts.py       # Execution contracts & declared check definitions
 ├── policy/            # Governance, boundaries, prewrite guards & authority
 │   ├── boundaries.py  # Path normalization, containment, secret & control plane rules
+│   ├── drift.py       # Host-only, read-only file-pin currentness checks
 │   ├── guard.py       # Prewrite lifecycle (proposed -> approved -> applied -> verified)
 │   ├── locks.py       # Interprocess per-resource locks (msvcrt/flock, fail-closed)
 │   └── authority.py   # HMAC capability signing, durable nonces, trust provisioning
@@ -40,7 +41,7 @@ src/jvc/
 - **Deterministic Routing:** Uses tokenized, word-boundary lexical matching.
 - **Rejection Logic:**
   - `UNKNOWN`: No aliases matched. No context is loaded.
-  - `AMBIGUOUS`: Multiple projects matched without explicit conjunction markers (`and`, `both`, `with`, `across`). Context loading is rejected.
+  - `AMBIGUOUS`: Multiple projects matched without explicit conjunction markers (`and`, `both`, `with`, `across`). Candidate registry metadata is returned, with execution marked `NOT_LOADED`; project contracts are not read.
   - `MULTI_ROUTE`: Explicit multi-project intent detected. Both routes returned with instructions to maintain separation.
   - `ROUTED`: Exactly one project matched.
 
@@ -68,4 +69,5 @@ src/jvc/
 
 ### F. Continuity & Resumable State (`continuity/state.py`)
 - Tracks project progress in `.continuity/state.json` with an integer `metadata_revision`.
+- State loading rejects malformed schema, project identity, revision, and handoff pins. Verification returns a failure for invalid state rather than treating missing pins as healthy.
 - Every checkpoint, handoff reconciliation, or decision verifies the previous revision and handoff SHA-256 under a per-state interprocess lock before advancing, so concurrent updaters serialize and losers receive revision conflicts.

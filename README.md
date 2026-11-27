@@ -17,6 +17,7 @@ JVC keeps mediated operations within the project root. It checks that a file sti
 ## Documentation
 
 - [Quickstart](docs/quickstart.md) and [glossary](docs/glossary.md)
+- [Operator workflow and drift checks](docs/operator-workflow.md)
 - [Architecture](ARCHITECTURE.md) and [configuration](docs/configuration.md)
 - [Security policy and reporting](SECURITY.md), [security implementation](docs/security-model.md), and [operator capabilities](docs/capabilities.md)
 - [Public API](docs/public-api.md) and [recovery](docs/recovery.md)

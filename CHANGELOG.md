@@ -6,6 +6,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) an
 
 - Updated setup, terminology, and security documentation for public readers.
 - Moved operator-supplied private terms out of the release scanner's source.
+- Ambiguous requests now return candidate metadata without reading project execution contracts; unresolved requests require clarification or hold.
+- Continuity state loading validates schema, revision, identity, and handoff pins; verification reports malformed state as a failure.
+- Added a read-only, host-only pinned-file drift check (`jvc.policy.drift.check_pinned_files`) with root containment and secret-path denial.
+- Documented portable operator workflow, bounded startup, and currentness checks in `docs/operator-workflow.md`.
 
 ## [0.1.0] - 2026-09-18
 
