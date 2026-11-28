@@ -8,7 +8,7 @@ This document details the architectural layers, invariants, and data flows of th
 
 JVC has seven subsystems:
 
-```
+```text
 src/jvc/
 ├── configuration.py   # Registry schemas, Route dataclasses, Policy definitions
 ├── routing.py         # Deterministic lexical router & query matching

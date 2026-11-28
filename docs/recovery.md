@@ -38,25 +38,29 @@ A `RECOVERY_REQUIRED` receipt blocks fresh mutation of its target (rollback rema
 
 ## 3. Durable Rollback Mechanics
 
-To rollback a file:
+To roll back a file:
+
 ```python
 executor.fs_rollback(project_id, relative_path, expected_postimage_sha256)
 ```
 
 Rollback enforces strict invariants:
+
 1. **Postimage Match:** Verifies that the file on disk currently matches `expected_postimage_sha256`. If someone has made newer edits since the write, rollback fails closed to prevent clobbering newer work.
-2. **Pending intents settled first:** orphaned `PREPARED` intents reconciled against the current target — safely unapplied ones become terminal `SUPERSEDED` (they can never apply once rollback moves the target); a `PREPARED` receipt whose preimage no longer matches (replacement happened but was never journaled) becomes `RECOVERY_REQUIRED` and denies the rollback. A matching `APPLIED` receipt finalizes to `VERIFIED`; an `APPLIED` receipt matching nothing on disk, or an unresolvable rollback transaction, denies the rollback fail-closed.
+2. **Pending intents settled first:** orphaned `PREPARED` intents are reconciled against the current target — safely unapplied ones become terminal `SUPERSEDED` (they can never apply once rollback moves the target); a `PREPARED` receipt whose preimage no longer matches (replacement happened but was never journaled) becomes `RECOVERY_REQUIRED` and denies the rollback. A matching `APPLIED` receipt finalizes to `VERIFIED`; an `APPLIED` receipt matching nothing on disk, or an unresolvable rollback transaction, denies the rollback fail-closed.
 3. **Backup Hash Integrity:** Verifies that the backup file in the recovery store matches the recorded `preimage_sha256`.
 4. **Atomic Replacement:**
    - Writes backup data to a temporary file (`.filename.<uuid>.rollback`) in the target directory.
    - Flushes buffers and calls `os.fsync()`.
    - Replaces the target using `os.replace()` and best-effort fsyncs the parent directory where supported.
 5. **Deleted File Handling:** If the original file was created (preimage did not exist), rollback safely unlinks the file.
+
 ---
 
 ## 4. Retention & Pruning
 
 Recovery artifacts are retained for 30 days by default. Old receipts and backups can be pruned:
+
 ```python
 store.prune(retention_days=30)
 ```
