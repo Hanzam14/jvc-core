@@ -10,7 +10,7 @@ The project registry is maintained as a Markdown table with 6 required columns:
 
 | Column | Description | Format |
 | --- | --- | --- |
-| **Project ID** | Unique lowercase alphanumeric identifier | `` `project-id` `` |
+| **Project ID** | Unique lowercase alphanumeric identifier; hyphen-separated segments allowed | `` `project-id` `` |
 | **Aliases and keywords** | Comma-separated list of recognized aliases | `app, web, frontend` |
 | **Absolute project path** | Root directory of the repository | `` `{project_root}` `` or relative |
 | **Required startup** | Onboarding files read in strict sequence | `` `AGENTS.md`, `CONTEXT.md`, `HANDOFF.md` `` |
