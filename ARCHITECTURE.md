@@ -41,7 +41,7 @@ src/jvc/
 - **Deterministic Routing:** Uses tokenized, word-boundary lexical matching.
 - **Rejection Logic:**
   - `UNKNOWN`: No aliases matched. No context is loaded.
-  - `AMBIGUOUS`: Multiple projects matched without explicit conjunction markers (`and`, `both`, `with`, `across`). Candidate registry metadata is returned, with execution marked `NOT_LOADED`; project contracts are not read.
+  - `AMBIGUOUS`: Multiple projects matched without explicit multi-project markers (`and`, `both`, `with`, `between`, `compare`, `connect`, `across`, or `+`, `/`, `&`). Candidate registry metadata is returned, with execution marked `NOT_LOADED`; project contracts are not read.
   - `MULTI_ROUTE`: Explicit multi-project intent detected. Both routes returned with instructions to maintain separation.
   - `ROUTED`: Exactly one project matched.
 
