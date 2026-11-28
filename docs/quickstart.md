@@ -49,7 +49,8 @@ jvc route "please update authentication on the app" --registry PROJECT_ROUTES.md
 ```
 
 Output:
-```
+
+```text
 ROUTED: please update authentication on the app
 project_id: demo-app
 root: /srv/demo-app
