@@ -1,6 +1,8 @@
 """Integration tests for JVC command-line interface."""
 
+import shlex
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,19 @@ def test_cli_version(capsys):
         assert exc.code == 0
     captured = capsys.readouterr()
     assert "0.1.0" in captured.out or "0.1.0" in captured.err
+
+
+def test_quickstart_registry(monkeypatch, capsys):
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.chdir(root)
+    guide = (root / "docs/quickstart.md").read_text(encoding="utf-8")
+    command = next(
+        (line for line in guide.splitlines() if line.strip().startswith("jvc validate-routes ")),
+        None,
+    )
+    assert command, "Quickstart is missing the registry validation command"
+    assert main(shlex.split(command)[1:]) == 0
+    assert "PASS: routes=2" in capsys.readouterr().out
 
 
 def test_cli_validate_routes(tmp_path, capsys):
