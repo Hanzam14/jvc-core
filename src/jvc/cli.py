@@ -25,6 +25,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    subparsers.add_parser(
+        "init",
+        help="Set up JVC in the current folder without overwriting files",
+        description="Create AGENTS.md, CONTEXT.md, HANDOFF.md and PROJECT_ROUTES.md here.",
+    ).add_argument("--name", help="Project ID (defaults to the folder name in lowercase with hyphens)")
+
     # route
     route_cmd = subparsers.add_parser(
         "route",
@@ -79,6 +85,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "init":
+        from jvc.initialize import initialize
+
+        try:
+            name = initialize(args.name)
+        except (OSError, ValueError) as exc:
+            print(f"Cannot initialize JVC: {exc}", file=sys.stderr)
+            return 1
+        print(f"Initialized {name}. Add your project details to CONTEXT.md.")
+        print(f"Try: jvc route {name} --registry PROJECT_ROUTES.md")
+        return 0
 
     if args.command == "route":
         try:

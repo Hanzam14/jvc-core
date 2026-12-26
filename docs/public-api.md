@@ -8,6 +8,7 @@ JVC distinguishes **model-facing governed surfaces** from **trusted-host/interna
 
 Safe for tool-calling agents to invoke (all enforcement happens inside):
 
+- `jvc init` creates four starter files in the current directory. It refuses existing paths.
 - CLI: `jvc route`, `jvc validate-routes`, `jvc demo`, `jvc --version/--help`.
   Deferred (not in 0.1.0): `jvc serve`, `jvc check`.
 - `GovernedExecutor`: `project_status`, `fs_write`, `fs_rollback`, `recover`,

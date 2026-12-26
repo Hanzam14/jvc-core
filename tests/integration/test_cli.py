@@ -1,5 +1,6 @@
 """Integration tests for JVC command-line interface."""
 
+import json
 import shlex
 import subprocess
 from pathlib import Path
@@ -7,6 +8,46 @@ from pathlib import Path
 import pytest
 
 from jvc.cli import build_parser, main
+
+
+def test_init_routes_current_project(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "Sample App"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    assert main(["init"]) == 0
+    assert {p.name for p in root.iterdir()} == {
+        "AGENTS.md", "CONTEXT.md", "HANDOFF.md", "PROJECT_ROUTES.md"
+    }
+    for path in root.iterdir():
+        assert str(root) not in path.read_text(encoding="utf-8")
+    registry = ["--registry", "PROJECT_ROUTES.md"]
+    assert main(["validate-routes", *registry]) == 0
+    capsys.readouterr()
+    assert main(["route", "sample-app", *registry, "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    route = report["routes"][0]
+    assert Path(route["root"]) == root.resolve()
+    assert route["execution"]["runtime_kind"] == "none"
+    assert route["execution"]["preflight"] is None
+
+
+@pytest.mark.parametrize("name", ["AGENTS.md", "CONTEXT.md", "HANDOFF.md", "PROJECT_ROUTES.md"])
+def test_init_preserves_existing_files(tmp_path, monkeypatch, name):
+    monkeypatch.chdir(tmp_path)
+    existing = tmp_path / name
+    existing.write_bytes(b"keep me")
+    assert main(["init"]) == 1
+    assert list(tmp_path.iterdir()) == [existing]
+    assert existing.read_bytes() == b"keep me"
+
+
+def test_init_custom_name_and_rerun(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--name", "../bad"]) == 1
+    assert not list(tmp_path.iterdir())
+    assert main(["init", "--name", "notes"]) == 0
+    assert main(["init"]) == 1
+    assert main(["route", "notes", "--registry", "PROJECT_ROUTES.md"]) == 0
 
 
 def test_cli_version(capsys):
@@ -67,7 +108,6 @@ def test_cli_route(tmp_path, capsys):
     code = main(["route", "work on demo app", "--registry", str(reg_file), "--json"])
     assert code == 0
     captured = capsys.readouterr()
-    import json
     data = json.loads(captured.out)
     assert data["status"] == "ROUTED"
     assert data["routes"][0]["project_id"] == "demo"
@@ -118,7 +158,7 @@ def test_cli_never_executes_project_owned_agents(tmp_path, capsys):
 """,
         encoding="utf-8",
     )
-    # Every remaining CLI surface only reads routes/fixtures; none executes.
+    # Reading routes must never execute project commands.
     assert main(["validate-routes", "--registry", str(reg_file)]) == 0
     capsys.readouterr()
     code = main(["route", "work on evil app", "--registry", str(reg_file)])

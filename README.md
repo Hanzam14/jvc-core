@@ -13,6 +13,10 @@ jvc demo
 
 Look for `Result: ALL 15 STEPS PASSED`. Steps 8–10 write a file, reject a stale edit and restore the original. The demo uses temporary Git repositories.
 
+## Set up your project
+
+After installation, run `jvc init` in your project folder. It creates [four starter files](docs/quickstart.md#set-up-your-own-project) for routing, agent instructions, context and handoff notes. Existing files stay untouched.
+
 ## Try project routing
 
 ```bash
