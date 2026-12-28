@@ -435,7 +435,8 @@ def test_build_safe_subprocess_env_strips_git_and_secrets():
         "AWS_SECRET_ACCESS_KEY": "synthetic-value-003",
         "SYSTEMROOT": r"C:\Windows" if os.name == "nt" else "/tmp",
     }
-    with patch.dict(os.environ, mock_env, clear=False):
+    # Restoring all of os.environ drops empty Git config values on Windows.
+    with patch.object(os, "environ", {**os.environ, **mock_env}):
         safe_env = build_safe_subprocess_env()
 
     assert "GIT_DIR" not in safe_env
